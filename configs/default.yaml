@@ -1,0 +1,56 @@
+# nuScenes Multi-Sensor 3D Detection Config
+
+data:
+  root: "/path/to/nuscenes"   # UPDATE THIS
+  version: "v1.0-mini"        # v1.0-mini for dev, v1.0-trainval for full
+  image_size: [448, 800]      # H x W
+  max_points: 35000
+
+bev:
+  x_range: [-50.0, 50.0]
+  y_range: [-50.0, 50.0]
+  z_range: [-3.0, 5.0]
+  voxel_size: [0.2, 0.2, 8.0]  # x, y, z (PointPillars: full height as one pillar)
+
+model:
+  lidar:
+    type: "pointpillars"
+    pillar_feat_channels: 64
+    backbone_out_channels: 384
+    max_pillars: 16000
+    max_points_per_pillar: 32
+  
+  camera:
+    type: "lift_splat"         # Phase 2
+    backbone: "resnet50"
+    image_channels: 512
+
+  fusion:
+    type: "late_fusion"        # Phase 3: start simple
+    # type: "bev_feature_fusion"
+
+training:
+  epochs: 20
+  batch_size: 4
+  lr: 2.0e-4
+  weight_decay: 0.01
+  scheduler: "onecycle"
+  clip_grad: 10.0
+  
+  loss:
+    cls_weight: 1.0
+    loc_weight: 2.0
+    dir_weight: 0.2
+    pos_iou_thresh: 0.6
+    neg_iou_thresh: 0.45
+
+eval:
+  nms_iou_thresh: 0.1
+  score_thresh: 0.05
+  dist_thresholds: [0.5, 1.0, 2.0, 4.0]
+  eval_every_n_epochs: 5
+
+logging:
+  use_wandb: true
+  project: "nuscenes-3d-detection"
+  output_dir: "experiments"

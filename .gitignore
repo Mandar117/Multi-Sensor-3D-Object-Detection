@@ -1,0 +1,22 @@
+# Dataset - too large for GitHub
+data/
+
+# Virtual environment
+venv/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Experiments / checkpoints
+experiments/
+*.pth
+*.pt
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# W&B
+wandb/
