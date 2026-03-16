@@ -77,8 +77,8 @@ def generate_anchors(
     
     return anchors.to(device), class_ids.to(device)
 
-
 def bev_iou_rotated(boxes1: torch.Tensor, boxes2: torch.Tensor) -> torch.Tensor:
+
     """
     Approximate IoU for rotated BEV boxes.
     Uses axis-aligned bounding box as approximation (fast but imprecise for rotated boxes).
@@ -91,21 +91,21 @@ def bev_iou_rotated(boxes1: torch.Tensor, boxes2: torch.Tensor) -> torch.Tensor:
     Returns:
         iou: (N, M)
     """
-    # AABB approximation using max dimension
+
+    # Move to CPU for memory-efficient computation
+    boxes1 = boxes1.cpu()
+    boxes2 = boxes2.cpu()
+    
     def get_aabb(boxes):
         cx, cy = boxes[:, 0], boxes[:, 1]
         w, l = boxes[:, 3], boxes[:, 4]
-        # Conservative bound: max(w,l) for both dimensions
         half = torch.max(w, l) / 2
         return torch.stack([cx - half, cy - half, cx + half, cy + half], dim=1)
     
-    aabb1 = get_aabb(boxes1)  # (N, 4)
-    aabb2 = get_aabb(boxes2)  # (M, 4)
+    aabb1 = get_aabb(boxes1)
+    aabb2 = get_aabb(boxes2)
     
-    # Compute pairwise intersections
-    N, M = len(boxes1), len(boxes2)
-    
-    x1 = torch.max(aabb1[:, 0].unsqueeze(1), aabb2[:, 0].unsqueeze(0))  # (N, M)
+    x1 = torch.max(aabb1[:, 0].unsqueeze(1), aabb2[:, 0].unsqueeze(0))
     y1 = torch.max(aabb1[:, 1].unsqueeze(1), aabb2[:, 1].unsqueeze(0))
     x2 = torch.min(aabb1[:, 2].unsqueeze(1), aabb2[:, 2].unsqueeze(0))
     y2 = torch.min(aabb1[:, 3].unsqueeze(1), aabb2[:, 3].unsqueeze(0))
@@ -121,7 +121,6 @@ def bev_iou_rotated(boxes1: torch.Tensor, boxes2: torch.Tensor) -> torch.Tensor:
     iou = inter / (union + 1e-6)
     
     return iou
-
 
 def iou_3d(boxes1: torch.Tensor, boxes2: torch.Tensor) -> torch.Tensor:
     """

@@ -111,7 +111,7 @@ def voxelize_points(
         coords: (num_voxels, 3) - voxel grid coordinates (z, y, x)
         num_points: (num_voxels,) - actual points per voxel
     """
-    pts = points.numpy() if isinstance(points, torch.Tensor) else points
+    pts = points.cpu().numpy() if isinstance(points, torch.Tensor) else points
     
     x_min, y_min, z_min, x_max, y_max, z_max = point_cloud_range
     dx, dy, dz = voxel_size
@@ -223,8 +223,12 @@ def visualize_bev(
     Returns:
         img: (H*scale, W*scale, 3) uint8 RGB image
     """
-    cfg = cfg or DEFAULT_BEV_CONFIG
-    H, W = bev_map.shape[1], bev_map.shape[2]
+    cfg = cfg or DEFAULT_BEV_CONFIG - {
+    'x_range': (-50.0, 50.0),
+    'y_range': (-50.0, 50.0),
+    'z_range': (-3.0, 5.0),
+    'voxel_size': (0.4, 0.4, 8.0),  # changed from 0.2 to 0.4
+    }
     
     # Create RGB image from density channel
     density = bev_map[-2]  # density channel
