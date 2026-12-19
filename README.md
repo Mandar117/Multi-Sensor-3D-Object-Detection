@@ -63,14 +63,21 @@
 
 ## Ablation Results
 
+Run `scripts/run_ablation.py` after training checkpoints exist to regenerate this table
+(it also includes a missing-sensor robustness check: evaluating the fusion model with
+one branch zeroed out). See `results/ablation_summary.md` for the latest run.
+
 | Model | mAP | NDS | Notes |
 |---|---|---|---|
-| Camera-only | — | — | In progress |
+| Camera-only (Lift-Splat) | — | — | In progress |
 | LiDAR-only (PointPillars) | — | — | In progress |
-| Late Fusion | — | — | In progress |
+| Late Fusion (post-hoc merge) | — | — | In progress |
 | Feature Fusion | — | — | In progress |
+| Feature Fusion (camera dropped out) | — | — | In progress |
+| Feature Fusion (LiDAR dropped out) | — | — | In progress |
 
-*Table will be populated as experiments complete.*
+*NDS excludes the attribute-error term (mAAE) since this project has no attribute-classification
+head — see `src/eval/metrics.py` docstring for why that's reported honestly instead of faked.*
 
 ---
 
@@ -92,12 +99,32 @@ pip install -r requirements.txt
 # LiDAR baseline
 python scripts/train_lidar.py --data_root /path/to/nuscenes --version v1.0-mini
 
-# Camera baseline
-python scripts/train_camera.py --data_root /path/to/nuscenes
+# Camera baseline (Lift-Splat style: ResNet-18 -> per-pixel depth distribution -> BEV)
+python scripts/train_camera.py --data_root /path/to/nuscenes --version v1.0-mini
 
-# Fusion
-python scripts/train_fusion.py --data_root /path/to/nuscenes
+# Feature-level fusion (LiDAR + camera BEV features concatenated before the shared head)
+python scripts/train_fusion.py --data_root /path/to/nuscenes --version v1.0-mini
 ```
+
+## Evaluation / Ablation
+
+```bash
+python scripts/run_ablation.py --data_root /path/to/nuscenes --version v1.0-mini \
+    --lidar_ckpt experiments/pointpillars/best_model.pth \
+    --camera_ckpt experiments/camera/best_model.pth \
+    --fusion_ckpt experiments/fusion/best_model.pth
+```
+
+## Demo Video
+
+```bash
+python scripts/make_demo_video.py --data_root /path/to/nuscenes --version v1.0-mini \
+    --model lidar --checkpoint experiments/pointpillars/best_model.pth \
+    --scene_idx 0 --out results/demo/lidar_demo.mp4
+```
+
+Renders BEV (GT boxes green, predicted boxes red) side-by-side with the front camera
+feed (predicted 3D boxes reprojected onto it) for one full scene.
 
 ---
 
@@ -106,7 +133,9 @@ python scripts/train_fusion.py --data_root /path/to/nuscenes
 - [x] Data pipeline + nuScenes loader
 - [x] BEV voxelization + visualization
 - [x] PointPillars (LiDAR baseline)
-- [x] Anchor generation, 3D NMS, mAP/NDS metrics
-- [ ] Camera baseline
-- [ ] Fusion models
-- [ ] Ablation study + failure analysis
+- [x] Anchor generation, 3D NMS, mAP/NDS metrics (real per-threshold matching + real TP error metrics)
+- [x] Camera baseline (Lift-Splat style)
+- [x] Fusion models (feature-level + late fusion)
+- [x] Demo video renderer (BEV + camera reprojection)
+- [ ] Trained checkpoints + populated ablation table (training in progress)
+- [ ] Failure-mode analysis writeup (occlusion / long-range / rare classes, using the ablation script's missing-sensor results)

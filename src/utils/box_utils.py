@@ -28,6 +28,12 @@ ANCHOR_CONFIGS = {
 
 DETECTION_CLASSES = list(ANCHOR_CONFIGS.keys())
 
+# generate_anchors() below produces exactly one anchor template per (class, rotation)
+# combination in ANCHOR_CONFIGS -- NOT a fixed 2-per-cell generic grid. The detection
+# head's num_anchors_per_cell must match this exactly, or box_preds/anchors shapes
+# mismatch at the very first training step. See AnchorHead in pointpillars.py.
+NUM_ANCHORS_PER_CELL = sum(len(cfg['rotations']) for cfg in ANCHOR_CONFIGS.values())
+
 
 def generate_anchors(
     bev_h: int,
@@ -130,8 +136,10 @@ def iou_3d(boxes1: torch.Tensor, boxes2: torch.Tensor) -> torch.Tensor:
         boxes1: (N, 7) [x,y,z,w,l,h,yaw]
         boxes2: (M, 7) [x,y,z,w,l,h,yaw]
     """
-    bev_iou = bev_iou_rotated(boxes1, boxes2)  # (N, M)
-    
+    # bev_iou_rotated runs on CPU internally (see its docstring); bring the result back
+    # to boxes1's device before combining with the height term computed below.
+    bev_iou = bev_iou_rotated(boxes1, boxes2).to(boxes1.device)  # (N, M)
+
     # Height overlap
     z1_bot = boxes1[:, 2] - boxes1[:, 5] / 2
     z1_top = boxes1[:, 2] + boxes1[:, 5] / 2

@@ -14,7 +14,8 @@ import torch.nn as nn
 import torch.nn.functional as F
 from typing import Dict, List, Optional, Tuple
 
-from ..utils.bev_utils import DEFAULT_BEV_CONFIG, get_bev_shape
+from src.utils.bev_utils import DEFAULT_BEV_CONFIG, get_bev_shape
+from src.utils.box_utils import NUM_ANCHORS_PER_CELL
 
 
 # Detection config
@@ -129,6 +130,16 @@ class BEVScatter(nn.Module):
         return bev
 
 
+# BackboneFPN's net spatial downsampling factor: block1 applies stride=2 to the input
+# pseudo-image, and up1 (kernel=1, stride=1) keeps that resolution rather than restoring
+# it -- all three pyramid levels get upsampled back to *this* resolution (input/2), not
+# to the original input resolution. This is the standard PointPillars backbone behavior
+# (the detection head runs at input/2), but anchors must be generated at that same
+# resolution -- see build_anchor_tensor() in scripts/common_train.py -- or predictions
+# and anchors mismatch in shape.
+BACKBONE_STRIDE = 2
+
+
 class BackboneFPN(nn.Module):
     """
     Simple 2D backbone with Feature Pyramid Network for multi-scale detection.
@@ -189,13 +200,17 @@ class AnchorHead(nn.Module):
     Predicts class scores + 3D box regression per anchor.
     
     Box regression: (dx, dy, dz, dw, dl, dh, sin(dyaw), cos(dyaw))
+
+    num_anchors_per_cell must equal box_utils.NUM_ANCHORS_PER_CELL (one anchor template
+    per class+rotation combo in ANCHOR_CONFIGS, currently 19) -- NOT a generic small
+    per-cell count -- since generate_anchors() produces exactly that many anchors per cell.
     """
-    
+
     def __init__(
         self,
         in_channels: int,
         num_classes: int = NUM_CLASSES,
-        num_anchors_per_cell: int = 2,  # rotations: 0 and 90 degrees
+        num_anchors_per_cell: int = NUM_ANCHORS_PER_CELL,
     ):
         super().__init__()
         self.num_classes = num_classes
@@ -246,6 +261,58 @@ class AnchorHead(nn.Module):
         return {'cls_logits': cls, 'box_preds': box}
 
 
+def lidar_points_to_bev(
+    points_list: List[torch.Tensor],
+    pfn: 'PillarFeatureNet',
+    scatter: 'BEVScatter',
+    bev_config: dict,
+    max_points_per_pillar: int,
+    max_pillars: int,
+    device: torch.device,
+) -> torch.Tensor:
+    """
+    Shared LiDAR -> BEV pipeline (voxelize -> PFN encode -> scatter), used by both
+    PointPillars (LiDAR-only) and the fusion models so the pipeline isn't duplicated.
+
+    Returns: (B, feat_channels, H, W) BEV pseudo-image.
+    """
+    from src.utils.bev_utils import voxelize_points
+
+    points_list = [p.to(device) for p in points_list]
+    batch_size = len(points_list)
+
+    all_voxels, all_coords, all_num_pts = [], [], []
+    for i, pts in enumerate(points_list):
+        voxels, coords, num_pts = voxelize_points(
+            pts,
+            voxel_size=bev_config['voxel_size'],
+            point_cloud_range=(
+                bev_config['x_range'][0], bev_config['y_range'][0], bev_config['z_range'][0],
+                bev_config['x_range'][1], bev_config['y_range'][1], bev_config['z_range'][1],
+            ),
+            max_points_per_voxel=max_points_per_pillar,
+            max_voxels=max_pillars,
+        )
+        batch_col = torch.full((coords.shape[0], 1), i, dtype=torch.int32)
+        all_voxels.append(voxels)
+        all_coords.append(torch.cat([batch_col, coords], dim=1))
+        all_num_pts.append(num_pts)
+
+    voxels = torch.cat(all_voxels, dim=0).to(device)
+    coords = torch.cat(all_coords, dim=0).to(device)
+    num_pts = torch.cat(all_num_pts, dim=0).to(device)
+
+    x_min, y_min = bev_config['x_range'][0], bev_config['y_range'][0]
+    dx, dy = bev_config['voxel_size'][0], bev_config['voxel_size'][1]
+
+    pillar_x = x_min + (coords[:, 3].float() + 0.5) * dx
+    pillar_y = y_min + (coords[:, 2].float() + 0.5) * dy
+    pillar_centers = torch.stack([pillar_x, pillar_y], dim=1)
+
+    pillar_features = pfn(voxels, num_pts, pillar_centers)
+    return scatter(pillar_features, coords, batch_size)
+
+
 class PointPillars(nn.Module):
     """
     Complete PointPillars pipeline:
@@ -289,73 +356,19 @@ class PointPillars(nn.Module):
         self.bev_h = bev_h
         self.bev_w = bev_w
 
-    def voxelize_batch(
-        self,
-        points_list: List[torch.Tensor],
-    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        """Voxelize a batch of point clouds and add batch indices."""
-        from ..utils.bev_utils import voxelize_points
-        
-        all_voxels, all_coords, all_num_pts = [], [], []
-        
-        for i, pts in enumerate(points_list):
-            voxels, coords, num_pts = voxelize_points(
-                pts,
-                voxel_size=self.bev_config['voxel_size'],
-                point_cloud_range=(
-                    self.bev_config['x_range'][0], self.bev_config['y_range'][0], self.bev_config['z_range'][0],
-                    self.bev_config['x_range'][1], self.bev_config['y_range'][1], self.bev_config['z_range'][1],
-                ),
-                max_points_per_voxel=self.max_points_per_pillar,
-                max_voxels=self.max_pillars,
-            )
-            # Add batch index to coords
-            batch_col = torch.full((coords.shape[0], 1), i, dtype=torch.int32)
-            coords_with_batch = torch.cat([batch_col, coords], dim=1)  # (P, 4)
-            
-            all_voxels.append(voxels)
-            all_coords.append(coords_with_batch)
-            all_num_pts.append(num_pts)
-        
-        return (
-            torch.cat(all_voxels, dim=0),   # (total_P, max_pts, 4)
-            torch.cat(all_coords, dim=0),   # (total_P, 4)
-            torch.cat(all_num_pts, dim=0),  # (total_P,)
-        )
-
     def forward(self, batch: Dict) -> Dict[str, torch.Tensor]:
         points_list = batch['points']
-        batch_size = len(points_list)
         device = next(self.parameters()).device
-        
-        # Move to device
-        points_list = [p.to(device) for p in points_list]
-        
-        # Voxelize
-        voxels, coords, num_pts = self.voxelize_batch(points_list)
-        voxels = voxels.to(device)
-        coords = coords.to(device)
-        num_pts = num_pts.to(device)
-        
-        # Compute pillar centers in world coordinates
-        cfg = self.bev_config
-        x_min, y_min = cfg['x_range'][0], cfg['y_range'][0]
-        dx, dy = cfg['voxel_size'][0], cfg['voxel_size'][1]
-        
-        pillar_x = x_min + (coords[:, 3].float() + 0.5) * dx
-        pillar_y = y_min + (coords[:, 2].float() + 0.5) * dy
-        pillar_centers = torch.stack([pillar_x, pillar_y], dim=1)
-        
-        # PFN encoding
-        pillar_features = self.pfn(voxels, num_pts, pillar_centers)  # (P, C)
-        
-        # Scatter to BEV
-        bev = self.scatter(pillar_features, coords, batch_size)  # (B, C, H, W)
-        
+
+        bev = lidar_points_to_bev(
+            points_list, self.pfn, self.scatter, self.bev_config,
+            self.max_points_per_pillar, self.max_pillars, device,
+        )  # (B, C, H, W)
+
         # Backbone + FPN
         feats = self.backbone(bev)  # (B, C', H', W')
-        
+
         # Detection head
         preds = self.head(feats)
-        
+
         return preds

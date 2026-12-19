@@ -103,7 +103,7 @@ class PointPillarsLoss(nn.Module):
             box_targets: (H*W*A, 8) encoded box targets (valid only for positives)
             cls_targets: (H*W*A,) class index for each anchor
         """
-        from .box_utils import bev_iou_rotated, encode_boxes
+        from src.utils.box_utils import bev_iou_rotated, encode_boxes
         
         num_anchors = anchors.shape[0]
         labels = torch.full((num_anchors,), -1, dtype=torch.long, device=anchors.device)
@@ -114,9 +114,11 @@ class PointPillarsLoss(nn.Module):
             labels[:] = 0
             return labels, box_targets, cls_targets
         
-        # Compute IoU between all anchors and all GT boxes
-        iou = bev_iou_rotated(anchors, gt_boxes)  # (num_anchors, M)
-        
+        # Compute IoU between all anchors and all GT boxes.
+        # bev_iou_rotated intentionally runs on CPU (see box_utils.py); move the result
+        # back to anchors' device before using it to index the (possibly CUDA) label tensors.
+        iou = bev_iou_rotated(anchors, gt_boxes).to(anchors.device)  # (num_anchors, M)
+
         max_iou, best_gt_idx = iou.max(dim=1)
         
         # Positive anchors: IoU > pos_thresh

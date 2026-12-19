@@ -223,13 +223,9 @@ def visualize_bev(
     Returns:
         img: (H*scale, W*scale, 3) uint8 RGB image
     """
-    cfg = cfg or DEFAULT_BEV_CONFIG - {
-    'x_range': (-50.0, 50.0),
-    'y_range': (-50.0, 50.0),
-    'z_range': (-3.0, 5.0),
-    'voxel_size': (0.4, 0.4, 8.0),  # changed from 0.2 to 0.4
-    }
-    
+    cfg = cfg or DEFAULT_BEV_CONFIG
+    H, W = get_bev_shape(cfg)
+
     # Create RGB image from density channel
     density = bev_map[-2]  # density channel
     intensity = bev_map[-1]  # intensity channel
