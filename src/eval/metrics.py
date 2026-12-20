@@ -263,7 +263,7 @@ class NuScenesMetrics:
         NDS = 1/10 * (5*mAP + sum(1-min(1, metric)) for the 4 modeled TP metrics).
 
         mAAE is excluded (no attribute head) rather than faked, so this NDS is computed
-        over 5*mAP + 4 TP terms instead of the official 5*mAP + 5 TP terms — reported
+        over 5*mAP + 4 TP terms instead of the official 5*mAP + 5 TP terms; reported
         honestly as 'NDS (4-metric, no attribute head)' wherever this number is surfaced.
         """
         map_results = self.compute_map()

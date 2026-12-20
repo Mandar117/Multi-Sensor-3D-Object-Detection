@@ -8,9 +8,9 @@
 
 **Three detection models, compared head-to-head:**
 
-- **Camera baseline** — monocular 3D detection using BEV feature lifting
-- **LiDAR baseline** — PointPillars with pillar feature encoding and BEV scatter
-- **Fusion model** — late fusion and feature-level camera-LiDAR fusion
+- **Camera baseline**: monocular 3D detection using BEV feature lifting
+- **LiDAR baseline**: PointPillars with pillar feature encoding and BEV scatter
+- **Fusion model**: late fusion and feature-level camera-LiDAR fusion
 
 **Core implementations from scratch:**
 
@@ -30,7 +30,7 @@
 
 ## Dataset
 
-[nuScenes](https://nuscenes.org/nuscenes) — 1000 driving scenes with synchronized camera (×6), LiDAR, and radar. 10 detection classes. Start with the mini split (~4GB) or full trainval (~300GB).
+[nuScenes](https://nuscenes.org/nuscenes): 1000 driving scenes with synchronized camera (×6), LiDAR, and radar. 10 detection classes. Start with the mini split (~4GB) or full trainval (~300GB).
 
 ---
 
@@ -69,15 +69,15 @@ one branch zeroed out). See `results/ablation_summary.md` for the latest run.
 
 | Model | mAP | NDS | Notes |
 |---|---|---|---|
-| Camera-only (Lift-Splat) | — | — | In progress |
-| LiDAR-only (PointPillars) | — | — | In progress |
-| Late Fusion (post-hoc merge) | — | — | In progress |
-| Feature Fusion | — | — | In progress |
-| Feature Fusion (camera dropped out) | — | — | In progress |
-| Feature Fusion (LiDAR dropped out) | — | — | In progress |
+| Camera-only (Lift-Splat) | N/A | N/A | In progress |
+| LiDAR-only (PointPillars) | N/A | N/A | In progress |
+| Late Fusion (post-hoc merge) | N/A | N/A | In progress |
+| Feature Fusion | N/A | N/A | In progress |
+| Feature Fusion (camera dropped out) | N/A | N/A | In progress |
+| Feature Fusion (LiDAR dropped out) | N/A | N/A | In progress |
 
 *NDS excludes the attribute-error term (mAAE) since this project has no attribute-classification
-head — see `src/eval/metrics.py` docstring for why that's reported honestly instead of faked.*
+head; see `src/eval/metrics.py` docstring for why that's reported honestly instead of faked.*
 
 ---
 

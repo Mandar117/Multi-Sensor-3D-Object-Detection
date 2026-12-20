@@ -1,6 +1,6 @@
 """
 Late fusion: merge already-decoded detections from two independently-trained
-detectors (LiDAR-only, camera-only) post-hoc. No joint training — this is pure
+detectors (LiDAR-only, camera-only) post-hoc. No joint training; this is pure
 post-processing, which is why it's the "start simple" fusion option in
 configs/default.yaml before the trainable FeatureFusionDetector.
 

@@ -20,3 +20,10 @@ experiments/
 
 # W&B
 wandb/
+
+# Results - videos are large binaries, keep out of git; summary markdown is tracked
+results/demo/*.mp4
+
+# Local session handoff notes - not published
+HANDOFF.md
+CLAUDE.md

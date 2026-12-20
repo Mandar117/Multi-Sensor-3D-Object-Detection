@@ -100,7 +100,7 @@ def eval_late_fusion(lidar_model, camera_model, lidar_loader, camera_loader, anc
 
 def fmt_row(name, summary):
     if summary is None:
-        return f"| {name} | — | — | not run |"
+        return f"| {name} | N/A | N/A | not run |"
     return f"| {name} | {summary['mAP']:.4f} | {summary['NDS']:.4f} | mATE={summary['mATE']:.2f} mASE={summary['mASE']:.2f} mAOE={summary['mAOE']:.2f} |"
 
 
@@ -150,7 +150,7 @@ def main():
     ]
     for name, summary in rows:
         lines.append(fmt_row(name, summary))
-    lines.append("\n*NDS here excludes the attribute-error term (mAAE) — this project has no "
+    lines.append("\n*NDS here excludes the attribute-error term (mAAE); this project has no "
                  "attribute-classification head; see src/eval/metrics.py docstring.*")
 
     os.makedirs(os.path.dirname(args.out) or '.', exist_ok=True)
